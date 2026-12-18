@@ -3,6 +3,11 @@ Doji Shogi History
 
 同時手番将棋の開発記録です。
 
+Development records of Doji Shogi (simultaneous-turn shogi). 
+
+Documents are written in Japanese.
+
+
 ## 文書
 
 | ファイル | 内容 |
@@ -34,22 +39,11 @@ Doji Shogi History
 　10月　H3ルールの現行仕様書を公開
 　判定エンジン（Python）を作成し、自動テストで仕様との一致を確認
 
-## Notes
-
-This record was created using an early version of the rules.
-
-The rules used in 2023 (type G3) differ in some respects from the current version (type H3).
-
-The names North Army and South Army originated from the seating positions of the players.
-
-The original game record (Excel format) used in the 2023 human-play experiment is preserved in this repository.
-
 ## 注記
 
 2023年当時に適用されていたのは、2024年と同じルール（G3型）です。
 
 「北軍（North Army）」および「南軍（South Army）」という名称は、その時のプレイヤーの着席位置に由来しています。
-
 
 
 ## ライセンス
