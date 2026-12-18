@@ -11,6 +11,9 @@ Doji Shogi History
 | [design-history.md](design-history.md) | 設計の経緯（型の呼び方、複数の駒を動かす理由、G型・H型の分類） |
 | 2024'9'28ゲーム学会発表資料.pdf | 2024年のゲーム学会発表資料（G3型） |
 | 同時手番将棋棋譜(２３年１２月).xlsx | 2023年の人間対局の原本棋譜 |
+| [engine/](engine/) | 判定エンジン（Python）とテスト |
+| [demo/](demo/) | 2026年の発表で使ったデモ版（既知の不具合あり） |
+
 
 ## Timeline
 
