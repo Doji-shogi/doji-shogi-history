@@ -46,7 +46,11 @@ The original game record (Excel format) used in the 2023 human-play experiment i
 
 ## 注記
 
-この記録は、初期バージョンのルールに基づいて作成されました。
+2023年当時に適用されていたのは、2024年と同じルール（G3型）です。
+
+「北軍（North Army）」および「南軍（South Army）」という名称は、その時のプレイヤーの着席位置に由来しています。
+
+
 
 ## ライセンス
 
@@ -54,8 +58,4 @@ The original game record (Excel format) used in the 2023 human-play experiment i
 ゲーム理論の教育・研究のために開発したもので、ダウンロード・改変・再配布は自由です。
 営利目的で利用される場合は、開発者名（堀内清光）を明記していただけると幸いです。
 
-2023年当時に適用されていたルール（G3型）は、現行のルール（H3型）とは一部異なります。
 
-「北軍（North Army）」および「南軍（South Army）」という名称は、プレイヤーの着席位置に由来しています。
-
-2023年の人間対局実験で用いた原本棋譜（Excel形式）を保存しています。
