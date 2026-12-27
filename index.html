@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<!-- 同時手番将棋 ブラウザ版  Copyright (c) 2026 堀内清光  MIT License -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同時手番将棋</title>
+<meta name="claude:search" content="同時手番将棋（H3ルール）を1台の画面で2人で遊ぶゲーム。南軍と北軍が交代で最大3手の作戦を伏せて入力し、同時に公開すると、drop戦・交差戦・迎撃戦・到着地戦の順に駒が動いて判定される。赤と藍の地に木の将棋盤。Simultaneous-turn shogi, a chess-like board game variant for two players.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:dark;--south:#a8321f;--north:#1d4168;--ink:#fff;--wood:#e2b566;--line:#5b3a14;--gold:#ffd873;--brush:"Yuji Syuku","Hiragino Mincho ProN","Noto Serif CJK JP",serif}
+*{box-sizing:border-box;min-width:0}
+html,body{min-height:100%}
+body{margin:0;color:var(--ink);font:500 16px/1.6 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans CJK JP",sans-serif;overflow-x:clip;background:var(--south);transition:background-color .5s}
+body.N{background:var(--north)}
+body.split{background:linear-gradient(174deg,var(--north) 49.9%,var(--south) 50.1%) fixed}
+button{font:700 16px/1.2 inherit;font-family:inherit;color:inherit;min-height:44px;padding:8px 16px;border:1.5px solid #ffffff80;border-radius:6px;background:#0003;cursor:pointer}
+button:hover:not(:disabled){background:#fff2}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:#fff;color:#26180a;border-color:#fff}
+button.main:hover:not(:disabled){background:var(--gold)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,auto) minmax(250px,360px);gap:16px clamp(16px,3vw,44px);justify-content:center;max-width:1240px;margin:auto;padding:14px 16px 32px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px}
+h1{font:400 32px/1.1 var(--brush);margin:0}
+header div{display:flex;flex-wrap:wrap;gap:8px}
+#stage{position:relative;--w:min(calc(100vw - 32px),calc((100dvh - 226px)*.89),620px);width:max(var(--w),300px);justify-self:center}
+.hand{display:flex;align-items:center;gap:2px;height:52px}
+.hand b{width:3.2em;font-size:14px;flex:none}
+.hand button{position:relative;flex:1;max-width:62px;height:50px;padding:0;border:0;background:none;border-radius:6px}
+.hand button svg{height:42px;width:100%;display:block;margin:auto}
+.hand button.none{opacity:.22}
+.hand button.on{background:#fff4;outline:2px solid var(--gold)}
+.hand i{font-style:normal;position:absolute;right:0;bottom:0;min-width:20px;padding:0 4px;border-radius:10px;background:#1a0f05;font-weight:700;font-size:13px;line-height:20px;text-align:center}
+#wrap{background:linear-gradient(150deg,#ecc67c,#c9933f);padding:22px 24px 10px 10px;border-radius:5px;box-shadow:0 10px 0 #7a4d17,0 22px 28px #0007;position:relative;margin:4px 0 18px}
+#board{position:relative;aspect-ratio:9/9.9;background:repeating-linear-gradient(91deg,#0000 0 11px,#8a571812 11px 13px),var(--wood);border:2px solid var(--line)}
+#files,#ranks{position:absolute;display:flex;color:#4a2d0c;font:700 13px/20px inherit;font-family:inherit;text-align:center}
+#files{left:12px;right:26px;top:1px}#files span{flex:1}
+#ranks{top:24px;bottom:12px;right:3px;width:18px;flex-direction:column}#ranks span{flex:1;display:grid;place-items:center}
+#cells{position:absolute;inset:0;display:grid;grid-template:repeat(9,1fr)/repeat(9,1fr)}
+#cells button{min-height:0;padding:0;border:0;border-radius:0;border-left:1px solid var(--line);border-top:1px solid var(--line);background:none;position:relative;cursor:default}
+#cells button.mine{cursor:pointer}
+#cells button.mine:hover{background:#fff5}
+#cells button.sel{background:#ffef9f}
+#cells button.go{background:#fff3b466;cursor:pointer}
+#cells button.go::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#a8321f;z-index:6}
+#cells button.late{cursor:help;background:#0002}
+#cells button.late::after{content:"×";position:absolute;inset:0;display:grid;place-items:center;font:900 30px/1 sans-serif;color:#8d1a0c;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;z-index:6}
+#cells button.block{background:#ff9d7a}
+#plan em{flex:none;width:26px;height:26px;border-radius:50%;background:#1a0f05;font:700 15px/26px sans-serif;text-align:center}
+.N #cells button.go::after{background:#1d4168}
+#cells button.go:hover{background:#fff3b4}
+#cells button:focus-visible{z-index:7}
+#pieces,#arrows{position:absolute;inset:0;pointer-events:none;width:100%;height:100%}
+#arrows{z-index:3;overflow:visible}
+.pc{position:absolute;width:11.111%;height:11.111%;display:grid;place-items:center;z-index:2}
+.pc svg{width:92%;height:94%;filter:drop-shadow(0 2px 1px #0006)}
+.pc.up{z-index:5}
+.pc.dim{opacity:.3}
+.pc.ghost{z-index:4}.pc.ghost svg{filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 3px #fff)}
+.tag{position:absolute;right:0;top:0;min-width:20px;height:20px;border-radius:10px;background:#1a0f05;color:#fff;font:700 13px/20px inherit;font-family:inherit;text-align:center;z-index:6}
+.hit{position:absolute;width:11.111%;height:11.111%;z-index:8;display:grid;place-items:center}
+.hit svg{position:absolute;width:300%;height:300%;animation:burst .55s ease-out both}
+.hit span{position:relative;padding:3px 10px;border-radius:4px;background:#1a0f05;color:#fff;font:400 22px/1.3 var(--brush);white-space:nowrap;animation:pop .25s ease-out both}
+@keyframes burst{from{transform:scale(.2);opacity:1}to{transform:scale(1);opacity:0}}
+@keyframes pop{from{transform:scale(2);opacity:0}}
+#call{position:absolute;inset:0;z-index:9;display:grid;place-items:center;pointer-events:none}
+#call span{padding:.1em .8em .18em;background:#1a0f05e6;color:#fff;font:400 clamp(34px,7vw,56px)/1.3 var(--brush);width:100%;text-align:center;animation:call .3s ease-out both}
+@keyframes call{from{transform:scaleY(0)}}
+.over{position:absolute;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;border-radius:6px}
+#curtain{background:var(--south);box-shadow:0 0 0 2px #fff6 inset}
+.N #curtain{background:var(--north)}
+.split #curtain{background:linear-gradient(174deg,var(--north) 49.9%,var(--south) 50.1%)}
+.over h2{font:400 clamp(30px,6vw,46px)/1.2 var(--brush);margin:0}
+.over p{margin:0;max-width:24em}
+#promo{background:#1a0f05cc}#ask{background:#1a0f05f0}
+#promo div{display:flex;gap:16px}
+#promo button{width:112px;padding:10px;background:#fff;color:#26180a}
+#promo svg{display:block;height:80px;margin:0 auto 6px}
+</style>
+<style>
+#intro{position:fixed;inset:0;z-index:30;overflow:auto;display:grid;background:linear-gradient(174deg,var(--north) 49.9%,var(--south) 50.1%)}
+#intro>div{margin:auto;padding:28px 20px;max-width:660px;display:grid;gap:18px;justify-items:center;text-align:center}
+#intro h2{font:400 clamp(38px,8vw,60px)/1.1 var(--brush);margin:0}
+#intro p{margin:0;font-size:17px}
+#duel{display:flex;align-items:center;gap:clamp(14px,5vw,36px);font:400 clamp(20px,4vw,28px)/1.2 var(--brush)}
+#duel svg{height:clamp(84px,17vh,128px);filter:drop-shadow(0 6px 4px #0006)}
+#duel svg:first-child{transform:rotate(90deg)}#duel svg:last-child{transform:rotate(-90deg)}
+#intro ol{margin:0;padding:18px 20px 18px 44px;background:#1a0f05d9;border-radius:6px;text-align:start;display:grid;gap:8px}
+#intro .row{justify-content:center;width:100%}#intro .row button{flex:1 1 220px;min-height:56px;font-size:18px}
+</style>
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="iHead" hidden><div>
+<h2 id="iHead">同時手番将棋</h2>
+<div id="duel"></div>
+<p>交互に指すのではなく、<b>二人が同時に指す</b>将棋です。</p>
+<ol><li>1台の画面を二人で使います。南軍、北軍の順に、相手に見えないように作戦を入れます。</li>
+<li>1回に3手まで。盤の駒を動かすか、持ち駒を打ちます。</li>
+<li>二人とも決めたら同時に公開します。駒が一斉に動き、ぶつかると取ったり取られたりします。</li>
+<li>相手の王を取れば勝ちです。</li></ol>
+<div class="row"><button class="main" id="iDemo">見本を見る（約15秒）</button><button id="iStart">対局を始める</button></div>
+<p style="font-size:15px">駒の動き方は普通の将棋と同じで、駒を押すと行けるマスが分かります。一人で両軍を動かして試すこともできます。</p>
+</div></div>
+<main>
+<header><h1>同時手番将棋</h1>
+<div><button id="help">遊び方</button><button id="demo">見本のターンを見る</button><button id="newA">新しい対局（通常）</button><button id="newB">新しい対局（歩は持ち駒）</button></div></header>
+<section id="stage" aria-label="盤と持ち駒">
+<div class="hand" id="handTop"></div>
+<div id="wrap"><div id="files"></div><div id="ranks"></div>
+<div id="board"><div id="cells"></div><div id="pieces"></div><svg id="arrows" viewBox="0 0 900 990" preserveAspectRatio="none"></svg><div id="call" hidden></div></div></div>
+<div class="hand" id="handBottom"></div>
+<div class="over" id="promo" hidden><h2>成りますか</h2><div id="promoBtns"></div></div>
+<div class="over" id="ask" hidden><h2 id="askHead"></h2><p id="askText"></p><button class="main" id="askNo">戻らずに続ける</button><button id="askYes">前のターンに戻る</button></div>
+<div class="over" id="curtain" hidden><h2 id="cHead"></h2><p id="cText"></p><button class="main" id="cGo"></button><button id="cBack"></button></div>
+</section>
+<style>
+aside{display:flex;flex-direction:column;gap:12px;padding-top:4px}
+aside h2{font:400 32px/1.2 var(--brush);margin:0}
+aside p{margin:0}
+#plan{list-style:none;margin:0;padding:0;border-top:1.5px solid #fff6}
+#plan li{display:flex;align-items:center;gap:10px;min-height:54px;border-bottom:1.5px solid #fff6}
+#plan li>svg{height:40px;width:34px;flex:none}
+#plan li span{flex:1;font-weight:700}
+#plan li.empty span{opacity:.65;font-weight:500}
+#msg{min-height:3.2em;white-space:pre-line}
+#msg.err{color:var(--gold);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row .main{flex:1 1 100%;min-height:52px;font-size:18px}
+#track{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0;padding:0;list-style:none;font-size:14px;font-weight:700;text-align:center}
+#track li{padding:8px 2px;background:#0004;border-radius:4px;opacity:.6}
+#track li.now{background:#fff;color:#26180a;opacity:1}
+#track li.done{opacity:1}
+#log{margin:0;padding:0 0 0 1.3em;font-size:15px}
+#log li{margin-bottom:6px}
+#opts{display:grid;gap:4px;border-top:1.5px solid #fff6;padding-top:8px;font-size:15px}
+#opts label{display:flex;align-items:center;gap:10px;min-height:44px}
+#opts input[type=checkbox]{width:22px;height:22px;accent-color:var(--gold);flex:none}
+select{font:700 16px inherit;font-family:inherit;color:#26180a;background:#fff;border:0;border-radius:6px;min-height:44px;padding:0 10px}
+details{border-top:1.5px solid #fff6}
+summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+summary::before{content:"＋";margin-right:8px}[open]>summary::before{content:"－"}
+details ul,details ol{margin:0 0 12px;padding-left:1.3em;font-size:15px}
+#kifu{font-size:15px;white-space:pre-wrap;max-height:260px;overflow:auto;margin:0 0 8px;font-family:inherit}
+a{color:inherit}
+@media(min-width:700px) and (max-width:1010px){main{grid-template-columns:minmax(0,1fr) 250px;gap:12px 16px}#stage{--w:min(calc(100vw - 298px),calc((100dvh - 226px)*.89))}}
+@media(max-width:699px){main{grid-template-columns:minmax(0,1fr);padding-top:8px}h1{font-size:28px;width:100%}header button{flex:1 1 auto;padding:6px 10px;font-size:14px}#stage{--w:calc(100vw - 32px);width:min(var(--w),560px)}}
+</style>
+<aside>
+<div><h2 id="who"></h2><p id="sub"></p></div>
+<ol id="track" hidden></ol>
+<p id="rule" style="font-size:15px">番号は<b>動く順</b>です。入れた順ではなく、打つ駒が先、次に強い駒から（王 龍 馬 飛 角 金 全 圭 杏 と 銀 桂 香 歩）動きます。</p>
+<ul id="plan"></ul>
+<ol id="log" hidden></ol>
+<p id="msg" role="status"></p>
+<div class="row" id="acts"></div>
+<div id="opts">
+<label>動きの速さ<select id="speed"><option value="1.7">ゆっくり</option><option value="1">ふつう</option><option value=".5">はやい</option></select></label>
+<label><input type="checkbox" id="sound">駒の音を出す</label>
+<label><input type="checkbox" id="flip">北軍の番では盤を回す</label>
+<button id="undo">前のターンに戻る</button>
+</div>
+<details><summary>棋譜</summary><pre id="kifu"></pre><button id="copy">棋譜をコピー</button></details>
+<details><summary>ルールの要点</summary><ul>
+<li>両軍が相手の手を見ずに作戦を決め、同時に公開します。「打つ」と「動かす」を合わせて1ターン3手までです。</li>
+<li>処理の順は、王・龍・馬・飛・角・金・全・圭・杏・と・銀・桂・香・歩。同じ駒は入力順です。</li>
+<li>drop戦：同じマスに打つと、交換して互いの持ち駒になります。</li>
+<li>交差戦：互いの出発地点へ動くと、交換して互いの持ち駒になります。</li>
+<li>迎撃戦：遠くへ動く駒が相手の打ち駒の上を通ろうとすると、取られます。打ち駒は残ります。</li>
+<li>到着地戦：着いたマスの相手の駒は取ります。両軍が同じマスに着くと交換です。</li>
+<li>それ以外のすれ違いは、すり抜けます。</li>
+<li>杏・圭・全は、成香・成桂・成銀を1文字で表したものです。</li>
+<li>王を取った側の勝ち。同じターンに両方の王が取られたら引き分けです。</li></ul>
+<p style="font-size:15px;padding-bottom:12px"><a href="https://github.com/Doji-shogi/doji-shogi-history">仕様書と開発記録（GitHub）</a><br>ルール考案：堀内清光</p></details>
+</aside>
+</main>
+<script src="doji_engine.js"></script>
+<script>
+{
+const D = Doji, $ = id => document.getElementById(id), PHASES = [["drop", "drop戦"], ["cross", "交差戦"], ["intercept", "迎撃戦"], ["arrival", "到着地戦"]];
+const empty = () => ({ S: { drops: [], moves: [], order: [] }, N: { drops: [], moves: [], order: [] } });
+const wait = ms => new Promise(r => setTimeout(r, fast ? 0 : ms * +$("speed").value));
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+let fast = false, busy = false, sel = null, last = null, inDemo = false, run = 0;
+let G = fresh("A");
+function fresh(v) { return { v, ...D.initial(v), turn: 1, step: "S", acts: { S: [], N: [] }, past: [], kifu: [], over: "" }; }
+/* step: S 南軍の入力 / toN 交代 / N 北軍の入力 / ready 公開前 / done 判定後 */
+
+// ---------- 描画 ----------
+const RED = new Set(Object.values(D.PROMOTE));
+const koma = k => `<svg viewBox="0 0 100 110" aria-hidden="true"><path d="M50 3 83 19 95 107H5L17 19Z" fill="#f7dda0" stroke="#7a4d17" stroke-width="2"/><path d="M50 3 83 19 95 107H88L77 23 50 9 23 23 12 107H5L17 19Z" fill="#fff3cf" opacity=".75"/><path d="M5 107H95L94 100H6Z" fill="#c48d3c"/><text x="50" y="82" font-size="62" text-anchor="middle" fill="${RED.has(k) ? "#c4190c" : "#1a0f05"}" style="font-family:var(--brush)">${k}</text></svg>`;
+const flipped = () => $("flip").checked && G.step === "N" && !busy && !inDemo;
+const xy = ([f, r]) => flipped() ? [f - 1, 9 - r] : [9 - f, r - 1];
+const put = (el, [x, y]) => { el.style.left = x * 100 / 9 + "%"; el.style.top = y * 100 / 9 + "%"; };
+const turned = o => (o === "N") !== flipped();
+function pieceEl(id, kind, owner, pos, cls = "") {
+  const e = document.createElement("div"); e.className = "pc " + cls; e.dataset.id = id; e.innerHTML = koma(kind);
+  if (turned(owner)) e.firstChild.style.transform = "rotate(180deg)";
+  put(e, xy(pos)); $("pieces").append(e); return e;
+}
+const elOf = id => $("pieces").querySelector(`[data-id="${id}"]`);
+function drawBoard(b) { $("pieces").textContent = ""; for (let r = 1; r <= 9; r++) for (let f = 1; f <= 9; f++) { const p = D.get(b, [f, r]); if (p) pieceEl(p.id, p.kind, p.owner, [f, r]); } }
+function drawLabels() {
+  const n = [1, 2, 3, 4, 5, 6, 7, 8, 9], fl = flipped();
+  $("files").innerHTML = (fl ? n : [...n].reverse()).map(i => `<span>${i}</span>`).join("");
+  $("ranks").innerHTML = (fl ? [...n].reverse() : n).map(i => `<span>${"一二三四五六七八九"[i - 1]}</span>`).join("");
+}
+function drawHands(h) {
+  const top = flipped() ? "S" : "N";
+  for (const [el, s] of [[$("handTop"), top], [$("handBottom"), D.opp(top)]]) {
+    el.dataset.s = s;
+    el.innerHTML = `<b>${D.NAME[s]}</b>` + D.HAND.filter(k => k !== "王" || h[s].王).map(k => `<button data-k="${k}" class="${h[s][k] ? "" : "none"}${sel && sel.drop === k && s === G.step ? " on" : ""}" ${s === G.step && !busy && !inDemo && h[s][k] && k !== "王" ? "" : "disabled style='opacity:" + (h[s][k] ? 1 : .22) + "'"} aria-label="${D.NAME[s]}の持ち駒 ${k} ${h[s][k]}枚">${koma(k)}${h[s][k] ? `<i>${h[s][k]}</i>` : ""}</button>`).join("");
+  }
+}
+function arrow(a, b, side, open) {
+  const [x1, y1] = xy(a), [x2, y2] = xy(b), dx = (x2 - x1) * 100, dy = (y2 - y1) * 110, L = Math.hypot(dx, dy), u = dx / L, v = dy / L;
+  // 公開のときは、向かい合う矢印が重ならないよう少し横へずらし、駒の外側から描く
+  const o = open ? 15 : 0, s = open ? 40 : 0, X = n => n * 100 + 50 - v * o, Y = n => n * 110 + 55 + u * o, sx = X(x1) + u * s, sy = Y(y1) + v * s, ex = X(x2) - u * (open ? 6 : 34), ey = Y(y2) - v * (open ? 6 : 34);
+  const c = side === "S" ? "#a8321f" : "#1d4168", bx = ex - u * 26, by = ey - v * 26;
+  return `<g stroke="#fff" stroke-width="5" paint-order="stroke" stroke-linejoin="round"><path d="M${sx} ${sy}L${bx} ${by}" stroke="#fff" stroke-width="17"/><path d="M${sx} ${sy}L${bx} ${by}" stroke="${c}" stroke-width="10"/><path d="M${ex} ${ey}L${bx - v * 19} ${by + u * 19}L${bx + v * 19} ${by - u * 19}Z" fill="${c}"/></g>`;
+}
+
+// ---------- 作戦の入力 ----------
+const strat = a => ({ drops: a.filter(x => x.pos), moves: a.filter(x => x.start) });
+const check = a => { try { D.validate(G.board, G.hands, strat(a), G.step); return ""; } catch (e) { if (!(e instanceof D.StrategyError)) throw e; return e.message; } };
+const legal = a => !check([...G.acts[G.step], a]);
+const actText = a => a.pos ? `${D.posText(a.pos)}に${a.kind}を打つ` : `${a.kind}　${D.posText(a.start)} → ${D.posText(a.end)}${a.promote ? "　成" : ""}`;
+function mk(q) {
+  if (sel.drop) return { kind: sel.drop, pos: q };
+  const p = D.get(G.board, sel.from), a = { kind: p.kind, start: sel.from, end: q, promote: false };
+  if (D.mustPromote(p.kind, G.step, q)) a.promote = true;
+  return a;
+}
+/* 実際に処理される順（打つ → 順位の高い駒から）。番号と一覧はこの順で見せる */
+const ordered = a => [...a.filter(x => x.pos), ...a.filter(x => x.start).map((x, i) => [x, i]).sort((x, y) => D.RANK[y[0].kind] - D.RANK[x[0].kind] || x[1] - y[1]).map(x => x[0])];
+/* 自軍の手どうしの順番のために指せないマスか。理由の種類と、かかわる手を返す
+   late   後から動く駒が、まだどいていない
+   breaks 先に着く（打つ）この駒が、決めてある手の通り道や行き先をふさぐ
+   before 先に着く（打つ）駒が、この駒の通り道や行き先をふさぐ */
+const goal = x => x.pos || x.end;
+const wayOf = x => x.pos ? [x.pos] : [...(x.kind === "桂" ? [] : D.between(x.start, x.end)), x.end];
+const first = (x, y) => !!x.pos || (!y.pos && D.RANK[x.kind] > D.RANK[y.kind]);
+function why(q) {
+  const acts = G.acts[G.step];
+  if (!sel || acts.length >= D.MAX_ACTIONS) return null;
+  const a = mk(q); if (legal(a)) return null;
+  if (a.start && !D.shapeOk(a.kind, G.step, q[0] - a.start[0], q[1] - a.start[1])) return null;
+  const way = wayOf(a), on = (w, p) => w.some(c => D.same(c, p));
+  const late = a.start ? acts.filter(x => x.start && first(a, x) && on(way, x.start)) : [];
+  if (late.length) {
+    const b = D.copyBoard(G.board), later = acts.filter(x => x.start && first(a, x));
+    later.forEach(x => D.set(b, x.start, null)); later.forEach(x => D.set(b, x.end, D.piece(x.kind, G.step)));
+    try { D.validate(b, G.hands, { drops: acts.filter(x => x.pos), moves: [a] }, G.step); return { type: "late", a, hits: late }; } catch { }
+  }
+  const breaks = acts.filter(x => x.start && first(a, x) && on(wayOf(x), q));
+  const before = a.start ? acts.filter(x => !first(a, x) && on(way, goal(x))) : [];
+  const hits = breaks.length ? breaks : before;
+  if (!hits.length || check([...acts.filter(x => !breaks.includes(x) && !before.includes(x)), a])) return null;
+  return { type: breaks.length ? "breaks" : "before", a, hits };
+}
+const uniq = a => [...new Set(a)];
+/* q があればそのマスを押したときの説明、なければ駒を選んだときの説明 */
+function whyText({ type, a, hits, qs }, q) {
+  const k = a.kind, names = uniq(hits.map(x => x.kind)).join("・"), mv = x => `${x.kind}（${D.posText(x.start)}→${D.posText(x.end)}）`;
+  if (type === "late") return `${k}は${names}より先に動きます。${k}が動くとき、${hits.map(x => `${D.posText(x.start)}の${x.kind}`).join("と")}はまだどいていないので、×のマスへは進めません。`;
+  if (type === "breaks") {
+    const at = q ? D.posText(q) : "×のマス", ends = (q ? [q] : qs).map(c => hits.some(x => D.same(x.end, c))), what = ends.every(Boolean) ? "行き先" : ends.some(Boolean) ? "通り道や行き先" : "通り道";
+    return (a.pos ? "打つ駒は、動く駒より先に置かれます。" : `${k}は${names}より先に動きます。`) + `${k}${a.pos ? "を先に" + at + "へ打つ" : "が先に" + at + "に着く"}と、後から動く${hits.map(mv).join("と")}の${what}をふさぎます。` + (q ? `この手を指すには、${names}の手を取り消してください。` : "");
+  }
+  return hits.map(x => x.pos ? `${D.posText(x.pos)}には先に${x.kind}を打つので` : D.RANK[x.kind] === D.RANK[k] ? `先に入れた${x.kind}が${D.posText(x.end)}に着いているので` : `${x.kind}は${k}より先に動き、${D.posText(x.end)}に着いているので`).join("、") + "、×のマスへは進めません。";
+}
+/* 選んだ駒の×をまとめて説明する */
+function whyAll() {
+  const by = new Map();
+  for (const c of document.querySelectorAll("#cells .late")) { const q = [+c.dataset.q[0], +c.dataset.q[1]], w = why(q); if (!w) continue; const o = by.get(w.type) || { ...w, hits: [], qs: [] }; o.qs.push(q); o.hits = uniq([...o.hits, ...w.hits]); by.set(w.type, o); }
+  return [...by.values()].map(w => whyText(w)).join("\n");
+}
+const input = () => (G.step === "S" || G.step === "N") && !busy && !inDemo;
+function say(t, err) { $("msg").textContent = t; $("msg").className = err ? "err" : ""; }
+function clickCell(q) {
+  if (!input()) return;
+  const acts = G.acts[G.step], p = D.get(G.board, q);
+  const done = acts.some(a => a.start && D.same(a.start, q));
+  if (sel) {
+    const a = mk(q);
+    if (legal(a)) {
+      if (a.start && !a.promote && D.canPromote(a.kind, G.step, a.start, q)) return askPromo(a);
+      return add(a);
+    }
+    if (sel.from && D.same(sel.from, q)) { sel = null; return draw(); }
+    if (!(p && p.owner === G.step && !done)) { const w = why(q), t = w ? whyText(w, q) : check([...acts, a]);
+      say(t, true); return; }
+  }
+  if (p && p.owner === G.step) {
+    if (done) { sel = null; draw(); return say("この駒はもう動かしました。変えるときは一覧の「取消」を押してください。", true); }
+    if (acts.length >= D.MAX_ACTIONS) return say("3手すべて決まっています。変えるときは一覧の「取消」を押してください。", true);
+    sel = { from: q }; draw();
+    const all = whyAll(); if (all) return say(all, true);
+    say(document.querySelector("#cells .go") ? `${D.posText(q)}の${p.kind}の行き先を選んでください。` : `${D.posText(q)}の${p.kind}は、今は動ける場所がありません。`);
+  } else if (p) say("相手の駒です。自軍の駒を選んでください。", true);
+}
+function add(a) { G.acts[G.step].push(a); sel = null; tick(); draw(); }
+function askPromo(a) {
+  $("promoBtns").innerHTML = [true, false].map(y => `<button data-y="${+y}">${koma(y ? D.PROMOTE[a.kind] : a.kind)}${y ? "成る" : "成らない"}</button>`).join("");
+  $("promo").hidden = false; $("promoBtns").firstChild.focus();
+  $("promoBtns").onclick = e => { const b = e.target.closest("button"); if (!b) return; $("promo").hidden = true; add({ ...a, promote: b.dataset.y === "1" }); };
+}
+function removeAct(i) {
+  const s = G.step, keep = [], rest = G.acts[s].filter((_, j) => j !== i); let lost = 0;
+  for (const a of rest) check([...keep, a]) ? lost++ : keep.push(a);
+  G.acts[s] = keep; sel = null; draw();
+  if (lost) say("取り消した手を前提にしていた手も、あわせて取り消しました。");
+}
+
+// ---------- 画面全体 ----------
+function draw() {
+  const s = G.step, on = input();
+  document.body.className = inDemo || busy || s === "ready" || s === "done" ? "split" : s === "toN" || s === "N" ? "N" : "S";
+  drawLabels(); drawBoard(G.board);
+  const acts = on ? G.acts[s] : [], h = D.copyHands(G.hands);
+  acts.forEach(a => { if (a.pos) h[s][a.kind]--; });
+  drawHands(h);
+  // 予定の手
+  let ar = "";
+  const seqs = ordered(acts);
+  acts.forEach((a, i) => {
+    if (a.start) { const p = D.get(G.board, a.start); elOf(p.id).classList.add("dim"); ar += arrow(a.start, a.end, s); }
+    const g = pieceEl("g" + i, a.promote ? D.PROMOTE[a.kind] : a.kind, s, a.end || a.pos, "ghost");
+    g.insertAdjacentHTML("beforeend", `<span class="tag">${seqs.indexOf(a) + 1}</span>`);
+  });
+  $("arrows").innerHTML = ar;
+  // マス
+  const late = new Set(), stay = new Set(), cells = [...$("cells").children], room = acts.length < D.MAX_ACTIONS;
+  for (let r = 1; r <= 9; r++) for (let f = 1; f <= 9; f++) {
+    const q = [f, r], [x, y] = xy(q), c = cells[y * 9 + x], p = D.get(G.board, q); let hit;
+    c.dataset.q = f + "" + r;
+    c.className = !on ? "" : sel && sel.from && D.same(sel.from, q) ? "sel" : sel && legal(mk(q)) ? "go" : (hit = why(q)) ? (hit.hits.forEach(x => { late.add((x.start || x.pos).join("")); if (hit.type === "late") stay.add(x.start.join("")); }), "late") : room && p && p.owner === s ? "mine" : "";
+    c.setAttribute("aria-label", D.posText(q) + (p ? ` ${D.NAME[p.owner]}の${p.kind}` : " 空き") + (c.className === "go" ? " 進める" : c.className === "late" ? " 動く順番のため進めない" : ""));
+    c.disabled = !on;
+  }
+  cells.forEach(c => { if (late.has(c.dataset.q)) { c.classList.add("block"); if (!stay.has(c.dataset.q)) return; const [f, r] = c.dataset.q; elOf(D.get(G.board, [+f, +r]).id).classList.remove("dim"); } });
+  panel(); curtain(); kifu(); save();
+}
+const btn = (id, t, main, off) => `<button id="${id}" class="${main ? "main" : ""}" ${off ? "disabled" : ""}>${t}</button>`;
+const pristine = () => G.step === "S" && G.turn === 1 && !G.kifu.length && !G.acts.S.length && !G.redo;
+const ENDS = { S_win: "南軍の勝ち", N_win: "北軍の勝ち", draw: "引き分け" };
+function panel() {
+  $("undo").disabled = busy || inDemo || !G.past.length || !["S", "N", "done"].includes(G.step);
+  $("undo").textContent = G.step === "done" ? "このターンの作戦を入れ直す" : "前のターンに戻る";
+  const s = G.step, on = input(), after = busy || inDemo || s === "done";
+  $("track").hidden = $("log").hidden = !after; $("plan").hidden = $("rule").hidden = !on;
+  if (on) {
+    const a = G.acts[s], o = ordered(a);
+    $("who").textContent = `${D.NAME[s]}の作戦`; $("sub").textContent = `第${G.turn}ターン　あと${3 - a.length}手`;
+    $("plan").innerHTML = [0, 1, 2].map(i => o[i] ? `<li><em>${i + 1}</em>${koma(o[i].promote ? D.PROMOTE[o[i].kind] : o[i].kind)}<span>${actText(o[i])}</span><button data-i="${a.indexOf(o[i])}" aria-label="${actText(o[i])} を取り消す">取消</button></li>` : `<li class="empty"><span>空き</span></li>`).join("");
+    say(sel ? "光っているマスから選んでください。" : a.length === 3 ? "3手そろいました。よければ決定してください。" : "動かす駒か、打つ持ち駒を選んでください。");
+    $("acts").innerHTML = btn("ok", a.length ? "この作戦で決定" : "何も指さずに決定", a.length) + btn("one", "直前の手を消す", 0, !a.length) + btn("clear", "全部消す", 0, !a.length) + (G.redo ? btn("redo", `戻すのをやめて、第${G.redo.turn}ターン${G.redo.step === "done" ? "の結果" : ""}へ`) : "");
+  } else if (busy) {
+    $("acts").innerHTML = btn("skip", "結果まで飛ばす"); say("");
+  } else if (inDemo) {
+    $("who").textContent = "見本のターン"; $("sub").textContent = "4つの戦いがすべて起こる例です。";
+    $("acts").innerHTML = btn("back", pristine() ? "対局を始める" : "対局に戻る", 1) + btn("again", "もう一度見る"); say("");
+  } else if (s === "done") {
+    $("who").textContent = G.over ? ENDS[G.over] : `第${G.turn}ターンの結果`; $("sub").textContent = G.over === "draw" ? "両方の王が同じターンに取られました。" : G.over ? "相手の王を取りました。" : "";
+    $("acts").innerHTML = (G.over ? btn("rematch", "もう一局", 1) : btn("next", "次のターンへ", 1)) + (last ? btn("again", "もう一度見る") : ""); say("");
+  } else {
+    $("who").textContent = `第${G.turn}ターン`; $("sub").textContent = ""; $("acts").innerHTML = ""; say("");
+  }
+}
+function curtain() {
+  const s = G.step, show = !busy && !inDemo && (s === "toN" || s === "ready"); $("curtain").hidden = !show; if (!show) return;
+  const n = s === "toN";
+  $("cHead").textContent = n ? "北軍の番です" : "作戦がそろいました";
+  $("cText").textContent = n ? "南軍の作戦は伏せてあります。席を替わってから始めてください。" : "二人で画面を見て、同時に公開しましょう。";
+  $("cGo").textContent = n ? "北軍の作戦を決める" : "公開する";
+  $("cBack").textContent = n ? "南軍がやり直す" : "北軍がやり直す";
+}
+function kifu() {
+  $("kifu").textContent = G.kifu.length ? G.kifu.join("\n") : "まだ1ターンも進んでいません。"; $("copy").disabled = !G.kifu.length;
+}
+
+// ---------- 音 ----------
+let ac;
+function tick(v = 1) {
+  if (!$("sound").checked || fast) return;
+  try {
+    ac = ac || new AudioContext(); const t = ac.currentTime, n = ac.sampleRate * .06, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / n * 9);
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; f.type = "bandpass"; f.frequency.value = v > 1 ? 750 : 1500; f.Q.value = 1.6; g.gain.value = .9 * v; s.connect(f).connect(g).connect(ac.destination); s.start(t);
+  } catch { }
+}
+
+// ---------- 判定の動き ----------
+function go(el, to, ms, extra = {}) {
+  const from = { left: el.style.left, top: el.style.top }; put(el, to);
+  if (fast || calm) return Promise.resolve();
+  return el.animate([from, { left: el.style.left, top: el.style.top, ...extra }], { duration: ms * +$("speed").value, easing: "cubic-bezier(.45,.05,.35,1)" }).finished.catch(() => { });
+}
+async function toHand(el, side, kind, H) { // 取られた駒は持ち主が変わり、相手の駒台へ飛ぶ
+  const k = D.base(kind); el.classList.add("up"); el.classList.remove("dim");
+  el.innerHTML = koma(k); if (side === "N") el.firstChild.style.transform = "rotate(180deg)";
+  const b = $("board").getBoundingClientRect(), hand = side === "N" ? $("handTop") : $("handBottom"), slot = (hand.querySelector(`[data-k="${k}"]`) || hand.lastChild).getBoundingClientRect(), c = b.width / 9, d = b.height / 9;
+  await go(el, [(slot.left + slot.width / 2 - b.left) / c - .5, (slot.top + slot.height / 2 - b.top) / d - .5], 520, { transform: "scale(.85)" });
+  el.remove(); H[side][k]++; drawHands(H);
+}
+function hit([x, y], text) {
+  const e = document.createElement("div"); e.className = "hit"; put(e, [x, y]);
+  let p = ""; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, r = i % 2 ? 46 : 38; p += `M${50 + 20 * Math.cos(a)} ${50 + 20 * Math.sin(a)}L${50 + r * Math.cos(a)} ${50 + r * Math.sin(a)}`; }
+  e.innerHTML = `<svg viewBox="0 0 100 100"><path d="${p}" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="${p}" stroke="#d92a12" stroke-width="2" stroke-linecap="round"/></svg><span>${text}</span>`;
+  $("pieces").append(e); tick(2); return wait(850).then(() => e.remove());
+}
+async function call(text, ms = 750) { $("call").hidden = false; $("call").innerHTML = `<span>${text}</span>`; await wait(ms); $("call").hidden = true; }
+const mid = (a, b, t) => { const p = xy(a), q = xy(b); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+
+async function play(before, res) {
+  const me = ++run; busy = true; fast = false; sel = null;
+  const H = D.copyHands(before.hands), ev = p => res.events.filter(e => e.phase === p);
+  document.body.className = "split"; $("curtain").hidden = true; $("arrows").innerHTML = "";
+  [...$("cells").children].forEach(c => { c.className = ""; c.disabled = true; });
+  drawLabels(); drawBoard(before.board); drawHands(H); panel();
+  $("who").textContent = inDemo ? "見本のターン" : `第${G.turn}ターンの判定`; $("sub").textContent = "赤い矢印が南軍、藍の矢印が北軍です。";
+  $("log").innerHTML = "";
+  const track = i => $("track").innerHTML = PHASES.map(([p, t], j) => `<li class="${j < i ? "done" : j === i ? "now" : ""}">${t}</li>`).join("");
+  const log = e => { const li = document.createElement("li"); li.textContent = e.text; $("log").append(li); };
+  track(-1);
+  // 公開
+  await call("公開", 700);
+  const all = [...res.plans.S.moves.map(m => [m, "S"]), ...res.plans.N.moves.map(m => [m, "N"])];
+  const gone = new Set(), idOf = m => D.get(before.board, m.start).id, arrows = () => $("arrows").innerHTML = all.filter(([m]) => !gone.has(idOf(m))).map(([m, s]) => arrow(m.start, m.end, s, true)).join("");
+  $("arrows").style.zIndex = 6; arrows();
+  all.forEach(([m]) => elOf(D.get(before.board, m.start).id).classList.add("up"));
+  await wait(1500);
+  // 1. drop戦
+  track(0);
+  if (ev("drop").length) {
+    await call("drop戦");
+    for (const e of ev("drop")) {
+      const c = xy(e.pos), from = s => [4, s === "S" ? 9.6 : -1.6];
+      if (e.type === "place") {
+        const p = pieceEl(e.id, e.kind, e.side, e.pos, "up"); put(p, from(e.side)); H[e.side][e.kind]--; drawHands(H);
+        await go(p, c, 420); p.insertAdjacentHTML("beforeend", '<span class="tag">打</span>'); tick(); log(e); await wait(250);
+      } else {
+        const a = pieceEl("cs", e.S, "S", e.pos, "up"), b = pieceEl("cn", e.N, "N", e.pos, "up"); put(a, from("S")); put(b, from("N")); H.S[e.S]--; H.N[e.N]--; drawHands(H);
+        await Promise.all([go(a, [c[0], c[1] + .28], 420), go(b, [c[0], c[1] - .28], 420)]); log(e); await hit(c, "交換");
+        await Promise.all([toHand(a, "N", e.S, H), toHand(b, "S", e.N, H)]);
+      }
+    }
+  }
+  // 2. 交差戦
+  track(1);
+  if (ev("cross").length) {
+    await call("交差戦");
+    for (const e of ev("cross")) {
+      const a = elOf(e.a.id), b = elOf(e.b.id), m = mid(e.a.start, e.a.end, .5), k = .3 / Math.max(Math.abs(e.a.end[0] - e.a.start[0]), Math.abs(e.a.end[1] - e.a.start[1]));
+      await Promise.all([go(a, mid(e.a.start, e.a.end, .5 - k), 600), go(b, mid(e.b.start, e.b.end, .5 - k), 600)]); gone.add(e.a.id).add(e.b.id); arrows(); log(e); await hit(m, "交換");
+      await Promise.all([toHand(a, e.b.side, e.a.kind, H), toHand(b, e.a.side, e.b.kind, H)]);
+    }
+  }
+  // 3. 迎撃戦：残りの駒が一斉に動き、打ち駒に当たった駒が取られる
+  track(2);
+  const I = ev("intercept"), A = ev("arrival");
+  if (I.length) await call("迎撃戦");
+  const near = m => mid(m.start, m.end, 1 - .3 / Math.max(Math.abs(m.end[0] - m.start[0]), Math.abs(m.end[1] - m.start[1])));
+  await Promise.all([
+    ...I.map(e => { const n = Math.max(Math.abs(e.m.end[0] - e.m.start[0]), Math.abs(e.m.end[1] - e.m.start[1])), t = Math.max(Math.abs(e.at[0] - e.m.start[0]), Math.abs(e.at[1] - e.m.start[1])); return go(elOf(e.m.id), mid(e.m.start, e.m.end, (t - .3) / n), 900); }),
+    ...A.flatMap(e => e.type === "clash" ? [go(elOf(e.a.id), near(e.a), 900), go(elOf(e.b.id), near(e.b), 900)] : [go(elOf(e.m.id), e.type === "take" ? near(e.m) : xy(e.m.end), 900)])
+  ]);
+  for (const e of I) { gone.add(e.m.id); arrows(); log(e); await hit(xy(e.at), "迎撃"); await toHand(elOf(e.m.id), D.opp(e.m.side), e.m.kind, H); }
+  // 4. 到着地戦
+  track(3); $("arrows").innerHTML = "";
+  const big = A.filter(e => e.type !== "land");
+  if (big.length) await call("到着地戦"); else tick();
+  for (const e of A.filter(e => e.type === "land")) { log(e); if (e.kind !== e.m.kind) { const x = elOf(e.m.id), r = x.firstChild.style.transform; x.innerHTML = koma(e.kind); x.firstChild.style.transform = r; } }
+  for (const e of big) {
+    log(e);
+    if (e.type === "clash") { await hit(xy(e.a.end), "交換"); await Promise.all([toHand(elOf(e.a.id), e.b.side, e.a.kind, H), toHand(elOf(e.b.id), e.a.side, e.b.kind, H)]); }
+    else {
+      const x = elOf(e.m.id), v = elOf(e.victim.id) || [...$("pieces").children].find(n => n.dataset.id === e.victim.id);
+      go(x, xy(e.m.end), 120); await hit(xy(e.m.end), "取る"); await toHand(v, e.m.side, e.victim.kind, H);
+      const r = x.firstChild.style.transform; x.innerHTML = koma(e.kind); x.firstChild.style.transform = r;
+    }
+  }
+  track(4); drawBoard(res.board); drawHands(res.hands);
+  if (!res.events.length) $("log").innerHTML = "<li>両軍とも動きませんでした。</li>";
+  if (res.result !== "continue") await call(ENDS[res.result], 1900);
+  $("arrows").style.zIndex = ""; busy = false; fast = false;
+}
+async function reveal() {
+  const before = { board: G.board, hands: G.hands }, res = D.resolveTurn(G.board, G.hands, strat(G.acts.S), strat(G.acts.N));
+  const t = s => G.acts[s].length ? [...res.plans[s].drops, ...res.plans[s].moves].map(actText).join("、") : "なし";
+  const line = `第${G.turn}ターン\n　南軍：${t("S")}\n　北軍：${t("N")}` + (res.result !== "continue" ? `\n${ENDS[res.result]}` : "");
+  // 動きの途中で閉じても続きから始められるよう、先に結果を確定する
+  G.past.push({ board: before.board, hands: before.hands, acts: G.acts }); G.redo = null; if (G.past.length > 60) G.past.shift();
+  Object.assign(G, { board: res.board, hands: res.hands, step: "done", over: res.result === "continue" ? "" : res.result }); G.kifu.push(line); save();
+  last = { before, res }; await play(before, res); draw();
+}
+/* 戻る前に必ず確かめる。戻った後も、入れた作戦は残し、元の局面へ帰れるようにする */
+function askUndo() {
+  if ($("undo").disabled) return;
+  const t = G.step === "done" ? G.turn : G.turn - 1;
+  $("askHead").textContent = `第${t}ターンに戻りますか`;
+  $("askText").textContent = (G.step === "done" ? "この判定を取り消して、作戦の入力からやり直します。" : `今の第${G.turn}ターンではなく、判定が済んだ第${t}ターンの入力に戻ります。入れ間違えた手だけを直すときは「直前の手を消す」か「取消」を使ってください。`);
+  $("askNo").textContent = G.step === "done" ? "戻らない" : `第${G.turn}ターンを続ける`; $("askYes").textContent = `第${t}ターンに戻る`;
+  $("ask").hidden = false; $("askNo").focus({ preventScroll: true }); if (innerWidth < 700) $("stage").scrollIntoView();
+}
+function undo() {
+  $("ask").hidden = true;
+  const { redo, ...now } = G, keep = redo || { ...now, past: [...G.past], kifu: [...G.kifu] }, p = G.past.pop(); if (!p) return;
+  if (G.step !== "done") G.turn--;
+  Object.assign(G, { board: p.board, hands: p.hands, step: "S", acts: p.acts || { S: [], N: [] }, over: "", redo: keep }); G.kifu.pop(); sel = null; last = null; draw();
+  if (p.acts) say(`第${G.turn}ターンの作戦を残してあります。直したい手だけ取り消して、入れ直してください。`);
+}
+
+// ---------- 見本 ----------
+const DEMO = (() => {
+  const b = D.emptyBoard(), h = D.emptyHands();
+  "王S59 金S69 金S47 銀S39 角S66 歩S77 歩S57 歩S17 王N51 金N41 金N36 銀N71 角N22 飛N82 歩N73 歩N53 歩N13".split(" ").forEach(t => D.set(b, [+t[2], +t[3]], D.piece(t[0], t[1], "d" + t)));
+  h.S.歩 = 2; h.N.歩 = 2; h.N.銀 = 1;
+  return { board: b, hands: h, S: { drops: [{ kind: "歩", pos: [8, 5] }], moves: [{ kind: "角", start: [6, 6], end: [2, 2], promote: true }, { kind: "金", start: [4, 7], end: [3, 7] }] },
+    N: { drops: [], moves: [{ kind: "飛", start: [8, 2], end: [8, 8], promote: true }, { kind: "角", start: [2, 2], end: [6, 6] }, { kind: "金", start: [3, 6], end: [3, 7] }] } };
+})();
+async function demo() { if (busy) return; $("ask").hidden = $("promo").hidden = true; inDemo = true; const res = D.resolveTurn(DEMO.board, DEMO.hands, DEMO.S, DEMO.N); await play(DEMO, res); panel(); if (innerWidth < 700) $("who").scrollIntoView({ block: "nearest" }); }
+
+// ---------- 操作 ----------
+$("cells").innerHTML = "<button></button>".repeat(81);
+$("cells").onclick = e => { const q = e.target.dataset.q; if (q) clickCell([+q[0], +q[1]]); };
+$("stage").addEventListener("click", e => {
+  const b = e.target.closest(".hand button"); if (!b || !input()) return;
+  if (G.acts[G.step].length >= D.MAX_ACTIONS) return say("3手すべて決まっています。変えるときは一覧の「取消」を押してください。", true);
+  sel = sel && sel.drop === b.dataset.k ? null : { drop: b.dataset.k }; draw(); if (sel) { const all = whyAll(); say(all || `${sel.drop}を打つ場所を選んでください。`, !!all); }
+});
+$("plan").onclick = e => { const i = e.target.dataset.i; if (i != null) removeAct(+i); };
+$("cGo").onclick = () => { if (G.step === "toN") { G.step = "N"; draw(); } else reveal(); };
+$("cBack").onclick = () => { G.step = G.step === "toN" ? "S" : "N"; draw(); };
+const ACT = {
+  ok() { sel = null; G.step = G.step === "S" ? "toN" : "ready"; draw(); $("cGo").focus({ preventScroll: true }); if (innerWidth < 700) $("stage").scrollIntoView(); },
+  one() { removeAct(G.acts[G.step].length - 1); }, clear() { G.acts[G.step] = []; sel = null; draw(); },
+  redo() { G = G.redo; sel = last = null; draw(); },
+  skip() { fast = true; document.getAnimations().forEach(a => { try { a.finish(); } catch { } }); },
+  next() { G.turn++; G.step = "S"; G.acts = { S: [], N: [] }; last = null; draw(); },
+  async again() { if (inDemo) return demo(); await play(last.before, last.res); draw(); },
+  back() { inDemo = false; draw(); }, rematch() { start(G.v); }
+};
+$("acts").onclick = e => { const f = ACT[e.target.id]; if (f) f(); };
+let sure = null;
+function start(v) { $("ask").hidden = $("promo").hidden = true; G = fresh(v); sel = last = null; inDemo = false; draw(); }
+for (const v of "AB") { const b = $("new" + v), t = b.textContent; b.onclick = () => {
+  if (busy) return;
+  if ((G.turn > 1 || G.acts.S.length || G.kifu.length) && sure !== v) { sure = v; b.textContent = "今の対局を消して始める"; setTimeout(() => { sure = null; b.textContent = t; }, 3500); return; }
+  sure = null; b.textContent = t; start(v); }; }
+$("duel").innerHTML = koma("王") + "<span>同時に</span>" + koma("王");
+const intro = on => { $("intro").hidden = !on; document.querySelector("main").inert = on; if (on) $("iDemo").focus({ preventScroll: true }); };
+$("help").onclick = () => intro(true); $("iDemo").onclick = () => { intro(false); demo(); };
+$("iStart").onclick = () => { intro(false); if (inDemo && !busy) ACT.back(); };
+$("demo").onclick = demo; $("undo").onclick = askUndo; $("askYes").onclick = undo; $("askNo").onclick = () => $("ask").hidden = true;
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText("同時手番将棋（H3ルール）\n" + G.kifu.join("\n")); $("copy").textContent = "コピーしました"; } catch { $("copy").textContent = "コピーできませんでした"; } setTimeout(() => $("copy").textContent = "棋譜をコピー", 1800); };
+addEventListener("keydown", e => { if (e.key === "Escape") { if (!$("intro").hidden) return intro(false); if (!$("promo").hidden) $("promo").hidden = true; else if (!$("ask").hidden) $("ask").hidden = true; else if (sel) { sel = null; draw(); } } });
+
+// ---------- 保存（この端末のブラウザだけ） ----------
+const state = () => ({ G, o: { speed: $("speed").value, sound: $("sound").checked, flip: $("flip").checked } });
+function save() { try { localStorage.setItem("doji-h3", JSON.stringify(state())); } catch { } }
+for (const i of ["speed", "sound", "flip"]) $(i).onchange = () => { save(); if (i === "flip" && !busy && !inDemo) draw(); };
+function boot(d) {
+  if (!d || !d.G) try { d = JSON.parse(localStorage.getItem("doji-h3")); } catch { }
+  $("speed").value = d?.o?.speed || "1"; $("sound").checked = d?.o?.sound ?? true; $("flip").checked = d?.o?.flip ?? true;
+  if (d?.G?.board?.length === 9 && d.G.acts) G = d.G;
+  draw(); if (pristine()) intro(true);
+}
+const hot = window.claude?.hot; hot?.snapshot?.(state);
+hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}
+</script>
+</body>
+</html>
